@@ -108,7 +108,7 @@ export default function App() {
     return observarLembretes({ uid: user.id, obterAgenda: () => agendaLembretes.current, notificar: async aviso => {
       if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return false;
       const registro = await navigator.serviceWorker.ready;
-      await registro.showNotification(aviso.titulo, { body: aviso.texto, icon: '/logo.png', tag: 'limpezas-do-dia' });
+      await registro.showNotification(aviso.titulo, { body: aviso.texto, icon: `${import.meta.env.BASE_URL}icon-512.png`, tag: 'limpezas-do-dia' });
     } });
   }, [user?.id, authLoading]);
 

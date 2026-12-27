@@ -1,4 +1,4 @@
-import { supabase, authRedirectUrl, conferirLoginGoogle } from '../supabase';
+import { supabase, authRedirectUrl, conferirLoginGoogle, usandoConexaoSalva, trocarConexao } from '../supabase';
 import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { mensagemErroAuth, cadastrarComEmail } from '../services/authService';
@@ -129,6 +129,9 @@ export default function Login({ redefinindoSenha = false }) {
               </button>
             )}
             <button disabled={carregando} onClick={handleReenviarConfirmacao} className="text-xs text-zinc-500 font-medium hover:text-sky-400 transition-colors underline underline-offset-4">Reenviar confirmação</button>
+            {usandoConexaoSalva && (
+              <button disabled={carregando} onClick={trocarConexao} className="text-xs text-zinc-500 font-medium hover:text-teal-400 transition-colors underline underline-offset-4">Trocar conexão</button>
+            )}
           </div>}
         </div>
       </div>

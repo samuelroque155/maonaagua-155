@@ -1,16 +1,30 @@
 {
-  "short_name": "Mão Na Água",
-  "name": "Mão Na Água - Gestão Profissional",
+  "background_color": "#f8fafc",
+  "display": "standalone",
   "icons": [
     {
-      "src": "/logo.svg",
-      "type": "image/svg+xml",
+      "purpose": "any",
+      "sizes": "192x192",
+      "src": "icon-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
       "sizes": "512x512",
-      "purpose": "any maskable"
+      "src": "icon-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "512x512",
+      "src": "icon-maskable-512.png",
+      "type": "image/png"
     }
   ],
+  "id": ".",
+  "name": "Mão Na Água - Gestão Profissional",
+  "scope": ".",
+  "short_name": "Mão Na Água",
   "start_url": ".",
-  "display": "standalone",
-  "theme_color": "#f8fafc",
-  "background_color": "#f8fafc"
+  "theme_color": "#f8fafc"
 }

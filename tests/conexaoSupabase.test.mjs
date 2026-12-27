@@ -7,6 +7,11 @@ import {
   lerConexaoSalva,
   salvarConexao,
   limparConexaoSalva,
+  resolverConexao,
+  gerarLinkConvite,
+  lerConviteDoEndereco,
+  enderecoSemConvite,
+  aplicarConviteDoEndereco,
 } from '../src/services/conexaoSupabase.js';
 
 const REF = 'abcdefghijklmnopqrst';
@@ -82,5 +87,114 @@ test('conexão salva fica só no armazenamento do navegador e pode ser limpa', (
   salvarConexao({ url: `https://${REF}.supabase.co`, chave: 'sb_publishable_abc123' }, armazenamento);
   assert.deepEqual(lerConexaoSalva(armazenamento), { url: `https://${REF}.supabase.co`, chave: 'sb_publishable_abc123' });
   limparConexaoSalva(armazenamento);
+  assert.equal(lerConexaoSalva(armazenamento), null);
+});
+
+function armazenamentoMemoria() {
+  const memoria = new Map();
+  return {
+    getItem: chave => memoria.get(chave) ?? null,
+    setItem: (chave, valor) => memoria.set(chave, valor),
+    removeItem: chave => memoria.delete(chave),
+  };
+}
+
+const APP = 'https://samuelroque155.github.io/maonaagua-155/';
+const CONEXAO = { url: `https://${REF}.supabase.co`, chave: 'sb_publishable_abc123' };
+
+test('conexão embutida no build vence a salva e pula a tela de conexão', () => {
+  const armazenamento = armazenamentoMemoria();
+  salvarConexao({ url: 'https://outroprojeto123456.supabase.co', chave: 'sb_publishable_salva' }, armazenamento);
+  const resolvida = resolverConexao({
+    urlAmbiente: CONEXAO.url,
+    chaveAmbiente: CONEXAO.chave,
+    armazenamento,
+  });
+  assert.deepEqual(resolvida, { origem: 'ambiente', ...CONEXAO });
+});
+
+test('sem variáveis do build vale a conexão salva; sem nenhuma, origem nula', () => {
+  const armazenamento = armazenamentoMemoria();
+  assert.deepEqual(
+    resolverConexao({ urlAmbiente: '', chaveAmbiente: '', armazenamento }),
+    { origem: null, url: null, chave: null },
+  );
+  salvarConexao(CONEXAO, armazenamento);
+  assert.deepEqual(
+    resolverConexao({ urlAmbiente: CONEXAO.url, chaveAmbiente: '', armazenamento }),
+    { origem: 'salva', ...CONEXAO },
+  );
+});
+
+test('variável embutida inválida ou secreta não tranca o dono: cai para a salva', () => {
+  const armazenamento = armazenamentoMemoria();
+  salvarConexao(CONEXAO, armazenamento);
+  assert.deepEqual(
+    resolverConexao({ urlAmbiente: CONEXAO.url, chaveAmbiente: 'sb_secret_nao_pode', armazenamento }),
+    { origem: 'salva', ...CONEXAO },
+  );
+  assert.equal(
+    resolverConexao({ urlAmbiente: 'https://exemplo.com', chaveAmbiente: CONEXAO.chave, armazenamento: armazenamentoMemoria() }).origem,
+    null,
+  );
+});
+
+test('link de convite leva a conexão pública no fragmento e abre no cadastro', () => {
+  const link = gerarLinkConvite({ origem: 'salva', ...CONEXAO }, `${APP}?lixo=1#outra-coisa`);
+  assert.ok(link.startsWith(`${APP}#convite=`));
+  assert.ok(link.endsWith('&cadastro=1'));
+  const lido = lerConviteDoEndereco(link);
+  assert.equal(lido.presente, true);
+  assert.equal(lido.cadastro, true);
+  assert.equal(lido.erro, null);
+  assert.deepEqual(lido.conexao, CONEXAO);
+});
+
+test('com conexão embutida o convite é o endereço limpo do app', () => {
+  assert.equal(gerarLinkConvite({ origem: 'ambiente', ...CONEXAO }, `${APP}#convite=x`), APP);
+});
+
+test('convite nunca carrega chave secreta, nem gerando nem abrindo', () => {
+  assert.throws(
+    () => gerarLinkConvite({ origem: 'salva', url: CONEXAO.url, chave: 'sb_secret_abc123' }, APP),
+    /chave secreta/,
+  );
+  const forjado = Buffer.from(JSON.stringify({ u: CONEXAO.url, k: jwt('service_role') })).toString('base64url');
+  const lido = lerConviteDoEndereco(`${APP}#convite=${forjado}&cadastro=1`);
+  assert.equal(lido.presente, true);
+  assert.equal(lido.conexao, null);
+  assert.match(lido.erro, /não é válido/);
+});
+
+test('abrir o convite salva a conexão, limpa o fragmento e preserva o resto', () => {
+  const armazenamento = armazenamentoMemoria();
+  const link = `${gerarLinkConvite({ origem: 'salva', ...CONEXAO }, APP)}&access_token=manter`;
+  const resultado = aplicarConviteDoEndereco({ endereco: link, armazenamento });
+  assert.equal(resultado.aplicado, true);
+  assert.equal(resultado.cadastro, true);
+  assert.equal(resultado.enderecoLimpo, `${APP}#access_token=manter`);
+  assert.deepEqual(lerConexaoSalva(armazenamento), CONEXAO);
+  assert.equal(enderecoSemConvite(link), `${APP}#access_token=manter`);
+});
+
+test('com conexão embutida o convite é removido sem salvar nada', () => {
+  const armazenamento = armazenamentoMemoria();
+  const link = gerarLinkConvite({ origem: 'salva', ...CONEXAO }, APP);
+  const resultado = aplicarConviteDoEndereco({ endereco: link, temConexaoEmbutida: true, armazenamento });
+  assert.equal(resultado.aplicado, true);
+  assert.equal(resultado.enderecoLimpo, APP);
+  assert.equal(lerConexaoSalva(armazenamento), null);
+});
+
+test('endereço sem convite fica intacto e convite inválido não salva', () => {
+  const armazenamento = armazenamentoMemoria();
+  assert.deepEqual(
+    aplicarConviteDoEndereco({ endereco: APP, armazenamento }),
+    { aplicado: false, cadastro: false, erro: null, enderecoLimpo: APP },
+  );
+  const invalido = aplicarConviteDoEndereco({ endereco: `${APP}#convite=%%%&cadastro=1`, armazenamento });
+  assert.equal(invalido.aplicado, false);
+  assert.match(invalido.erro, /não é válido/);
+  assert.equal(invalido.enderecoLimpo, APP);
   assert.equal(lerConexaoSalva(armazenamento), null);
 });

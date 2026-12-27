@@ -5,8 +5,10 @@ import { fileToBase64 } from '../utils/imageUtils';
 import { AppContext } from '../context/AppContext.jsx';
 import ConfiguracaoLembretes from '../components/ConfiguracaoLembretes';
 import {
-  ArrowLeft, Pencil, ShoppingCart, Plus, Trash2, Save, Briefcase, User, Bell
+  ArrowLeft, Pencil, ShoppingCart, Plus, Trash2, Save, Briefcase, User, Bell, Share2
 } from 'lucide-react';
+import { conexaoAtual } from '../supabase';
+import { gerarLinkConvite } from '../services/conexaoSupabase';
 
 export default function Configuracoes({ setTela, salvarConfiguracoes, handleSair }) {
   const { user, perfil, setPerfil, gradText, gradBtn, definirTipoPerfil, salvandoPerfil } = useContext(AppContext);
@@ -14,6 +16,7 @@ export default function Configuracoes({ setTela, salvarConfiguracoes, handleSair
   const [preparandoFoto, setPreparandoFoto] = useState(false);
   const [erroFoto, setErroFoto] = useState('');
   const [mostrarNotificacoes, setMostrarNotificacoes] = useState(false);
+  const [avisoConvite, setAvisoConvite] = useState('');
   const pedidoFoto = useRef(0);
   useEffect(() => () => { pedidoFoto.current += 1; }, [user?.id]);
 
@@ -51,6 +54,35 @@ export default function Configuracoes({ setTela, salvarConfiguracoes, handleSair
     } catch (e) {
       console.error('Erro inesperado ao alterar tipo de conta:', e);
       alert('Erro ao alterar tipo de conta: ' + (e.message || 'Erro inesperado'));
+    }
+  };
+
+  // Link para outro piscineiro testar com a própria conta: ele cria o login
+  // dele e só enxerga os clientes dele. O link nunca carrega chave secreta.
+  const convidarPiscineiro = async () => {
+    setAvisoConvite('');
+    let link;
+    try {
+      link = gerarLinkConvite(conexaoAtual, window.location.href);
+    } catch {
+      setAvisoConvite('Não consegui gerar o link de convite agora. Tente de novo.');
+      return;
+    }
+    const texto = 'Testa o app Mão Na Água pra gerenciar seus clientes de piscina. É só criar sua conta com seu email e senha:';
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'Mão Na Água', text: texto, url: link });
+        return;
+      }
+      throw new Error('sem compartilhamento');
+    } catch (erro) {
+      if (erro?.name === 'AbortError') return; // pessoa cancelou o compartilhamento
+      try {
+        await navigator.clipboard.writeText(`${texto} ${link}`);
+        setAvisoConvite('Link de convite copiado. É só colar no WhatsApp de quem vai testar.');
+      } catch {
+        setAvisoConvite(`Copie este link e envie para quem vai testar: ${link}`);
+      }
     }
   };
 
@@ -190,6 +222,17 @@ export default function Configuracoes({ setTela, salvarConfiguracoes, handleSair
               <Briefcase size={16} /> Empresa
             </button>
           </div>
+        </section>
+
+        <section className="bg-white dark:bg-zinc-900 p-6 rounded-[1.5rem] border border-zinc-200 dark:border-zinc-800 shadow-sm">
+          <h3 className="font-bold text-sm text-zinc-800 dark:text-zinc-200 mb-4 flex items-center gap-2 uppercase tracking-widest">
+            <Share2 size={16} className="text-teal-500" /> Convidar outro piscineiro
+          </h3>
+          <p className="text-xs text-zinc-500 mb-4">Envie o link para outro piscineiro testar o app. Ele cria a própria conta com email e senha e só enxerga os clientes dele — os seus continuam só seus.</p>
+          <button type="button" onClick={convidarPiscineiro} className="w-full py-3 rounded-xl font-bold text-xs bg-teal-500 text-white shadow-lg flex items-center justify-center gap-2">
+            <Share2 size={16} /> ENVIAR LINK DE CONVITE
+          </button>
+          {avisoConvite && <p role="status" aria-live="polite" className="text-xs text-teal-600 dark:text-teal-400 mt-3 break-all">{avisoConvite}</p>}
         </section>
 
         </>}

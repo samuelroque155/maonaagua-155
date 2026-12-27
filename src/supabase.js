@@ -1,20 +1,24 @@
 import { createClient } from "@supabase/supabase-js";
 import { Capacitor } from '@capacitor/core';
 import { enderecoRetorno, lerRetornoAuth, verificarGoogleDisponivel } from './services/authService';
-import { lerConexaoSalva, limparConexaoSalva } from './services/conexaoSupabase';
+import { resolverConexao, limparConexaoSalva } from './services/conexaoSupabase';
 
-// Com variáveis de ambiente (hospedagem antiga / Capacitor), comporta-se como
-// sempre. Sem elas (GitHub Pages), usa a conexão que o usuário salvou neste
-// navegador pela tela de conexão. Este módulo nunca lança erro na importação:
-// quem decide mostrar a tela de conexão é o main.jsx, antes de importar o app.
-const urlAmbiente = import.meta.env.VITE_SUPABASE_URL;
-const chaveAmbiente = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-const conexaoSalva = urlAmbiente && chaveAmbiente ? null : lerConexaoSalva();
+// Conexão embutida no build (variáveis de ambiente) é o caminho principal:
+// o app abre direto no login/cadastro, sem tela de conexão — é assim que
+// outro piscineiro testa com a própria conta. Sem variáveis, vale a conexão
+// salva neste navegador (tela de conexão ou link de convite). Este módulo
+// nunca lança erro na importação: quem decide mostrar a tela de conexão é o
+// main.jsx, antes de importar o app.
+export const conexaoAtual = resolverConexao({
+  urlAmbiente: import.meta.env.VITE_SUPABASE_URL,
+  chaveAmbiente: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+});
 
-const supabaseUrl = urlAmbiente || conexaoSalva?.url;
-const supabaseKey = chaveAmbiente || conexaoSalva?.chave;
+const supabaseUrl = conexaoAtual.url;
+const supabaseKey = conexaoAtual.chave;
 
-export const usandoConexaoSalva = Boolean(conexaoSalva);
+export const conexaoEmbutida = conexaoAtual.origem === 'ambiente';
+export const usandoConexaoSalva = conexaoAtual.origem === 'salva';
 export const temConexaoSupabase = Boolean(supabaseUrl && supabaseKey);
 
 export function trocarConexao() {

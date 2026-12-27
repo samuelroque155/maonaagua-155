@@ -139,3 +139,124 @@ export async function testarConexaoSupabase({ url, chave, fetcher = fetch, timeo
   }
   throw erroConexao(`O projeto respondeu com erro (${resposta.status}). Tente de novo em alguns minutos; se continuar, confira no painel do Supabase se o projeto está ativo.`);
 }
+
+// ---------------------------------------------------------------------------
+// Conexão embutida (build) x conexão salva (aparelho) x link de convite
+//
+// Para outro piscineiro testar sem ver a tela de conexão, o caminho principal
+// é o build trazer VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY: o app
+// abre direto no login/cadastro. Enquanto essas variáveis não existem no
+// GitHub, o link de convite leva a conexão (só a chave PÚBLICA) no fragmento
+// (#) do endereço; ao abrir, ela é salva neste navegador e o fragmento é
+// removido da barra de endereço antes de mostrar o login/cadastro.
+// ---------------------------------------------------------------------------
+
+export const CHAVE_CONVITE_CADASTRO = 'mao-na-agua:convite-cadastro';
+
+// Decide qual conexão vale: embutida no build primeiro; salva no aparelho
+// como reserva (inclusive se a embutida estiver inválida, para o dono nunca
+// ficar trancado fora do próprio app). Sem nenhuma, origem é null e quem
+// chama mostra a tela de conexão.
+export function resolverConexao({ urlAmbiente, chaveAmbiente, armazenamento = globalThis.localStorage } = {}) {
+  if (urlAmbiente && chaveAmbiente) {
+    try {
+      return {
+        origem: 'ambiente',
+        url: normalizarEnderecoSupabase(urlAmbiente),
+        chave: validarChavePublica(chaveAmbiente),
+      };
+    } catch {
+      // Variável embutida inválida (ex.: chave secreta colada por engano):
+      // ignora e cai para a conexão salva / tela de conexão.
+    }
+  }
+  const salva = lerConexaoSalva(armazenamento);
+  if (salva) return { origem: 'salva', ...salva };
+  return { origem: null, url: null, chave: null };
+}
+
+function codificarConvite(conexao) {
+  const json = JSON.stringify({ u: conexao.url, k: conexao.chave });
+  return btoa(json).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function decodificarConvite(texto) {
+  const base64 = texto.replace(/-/g, '+').replace(/_/g, '/');
+  const json = atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '='));
+  const dados = JSON.parse(json);
+  return {
+    url: normalizarEnderecoSupabase(dados?.u),
+    // validarChavePublica recusa service_role/secret: convite nunca carrega
+    // chave secreta, nem se alguém montar o link na mão.
+    chave: validarChavePublica(dados?.k),
+  };
+}
+
+// Link para convidar outro piscineiro. Com a conexão embutida no build, o
+// link é o endereço limpo do app (ele abre direto no cadastro). Sem ela, o
+// link carrega a conexão pública no fragmento, que não vai para servidor
+// nenhum e é apagado da barra de endereço ao abrir.
+export function gerarLinkConvite(conexao, enderecoAtual) {
+  const base = new URL(enderecoAtual);
+  base.search = '';
+  base.hash = '';
+  if (conexao?.origem === 'ambiente') return base.href;
+  const validada = {
+    url: normalizarEnderecoSupabase(conexao?.url),
+    chave: validarChavePublica(conexao?.chave),
+  };
+  base.hash = `convite=${codificarConvite(validada)}&cadastro=1`;
+  return base.href;
+}
+
+export function lerConviteDoEndereco(endereco) {
+  let url;
+  try {
+    url = new URL(endereco);
+  } catch {
+    return { presente: false, conexao: null, cadastro: false, erro: null };
+  }
+  const parametros = new URLSearchParams(url.hash.replace(/^#/, ''));
+  if (!parametros.has('convite')) {
+    return { presente: false, conexao: null, cadastro: false, erro: null };
+  }
+  const cadastro = parametros.get('cadastro') === '1';
+  try {
+    return { presente: true, conexao: decodificarConvite(parametros.get('convite') || ''), cadastro, erro: null };
+  } catch {
+    return {
+      presente: true,
+      conexao: null,
+      cadastro,
+      erro: 'Esse link de convite não é válido. Peça um link novo para quem te convidou.',
+    };
+  }
+}
+
+// Remove só os parâmetros do convite do fragmento, preservando qualquer
+// outro parâmetro que o retorno de login possa ter trazido.
+export function enderecoSemConvite(endereco) {
+  const url = new URL(endereco);
+  const parametros = new URLSearchParams(url.hash.replace(/^#/, ''));
+  parametros.delete('convite');
+  parametros.delete('cadastro');
+  const restante = parametros.toString();
+  url.hash = restante ? `#${restante}` : '';
+  return url.href;
+}
+
+// Aplica o convite ao abrir o app: salva a conexão neste navegador (quando o
+// build ainda não traz a conexão embutida) e devolve o endereço limpo para
+// quem chama trocar a barra de endereço sem recarregar.
+export function aplicarConviteDoEndereco({ endereco, temConexaoEmbutida = false, armazenamento = globalThis.localStorage } = {}) {
+  const convite = lerConviteDoEndereco(endereco);
+  if (!convite.presente) {
+    return { aplicado: false, cadastro: false, erro: null, enderecoLimpo: endereco };
+  }
+  const enderecoLimpo = enderecoSemConvite(endereco);
+  if (!convite.conexao) {
+    return { aplicado: false, cadastro: false, erro: convite.erro, enderecoLimpo };
+  }
+  if (!temConexaoEmbutida) salvarConexao(convite.conexao, armazenamento);
+  return { aplicado: true, cadastro: convite.cadastro, erro: null, enderecoLimpo };
+}

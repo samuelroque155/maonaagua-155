@@ -2,6 +2,7 @@ import { supabase, authRedirectUrl, conferirLoginGoogle, usandoConexaoSalva, tro
 import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { mensagemErroAuth, cadastrarComEmail } from '../services/authService';
+import { CHAVE_CONVITE_CADASTRO } from '../services/conexaoSupabase';
 import { AppContext } from '../context/AppContext.jsx';
 import React, { useContext, useState } from 'react';
 
@@ -9,7 +10,16 @@ export default function Login({ redefinindoSenha = false }) {
   const { gradText, gradBtn, erroAuth, setErroAuth, setRecuperandoSenha } = useContext(AppContext);
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
-  const [isRegistering, setIsRegistering] = useState(false);
+  // Quem chegou por link de convite já cai no cadastro, com a própria conta.
+  const [isRegistering, setIsRegistering] = useState(() => {
+    try {
+      const convidado = window.sessionStorage.getItem(CHAVE_CONVITE_CADASTRO) === '1';
+      if (convidado) window.sessionStorage.removeItem(CHAVE_CONVITE_CADASTRO);
+      return convidado;
+    } catch {
+      return false;
+    }
+  });
   const [carregando, setCarregando] = useState(false);
   const [aviso, setAviso] = useState('');
 
@@ -90,7 +100,7 @@ export default function Login({ redefinindoSenha = false }) {
         </div>
 
         <div className="bg-zinc-900/60 p-8 rounded-[2rem] border border-zinc-800 shadow-2xl backdrop-blur-md">
-          <h2 className="text-xl font-bold mb-8 text-zinc-100">{redefinindoSenha ? 'Definir nova senha' : isRegistering ? 'Criar Nova Conta' : 'Aceda à sua aplicação'}</h2>
+          <h2 className="text-xl font-bold mb-8 text-zinc-100">{redefinindoSenha ? 'Definir nova senha' : isRegistering ? 'Criar Nova Conta' : 'Acesse sua conta'}</h2>
           {(erroAuth || aviso) && <p role="status" aria-live="polite" className={`text-sm mb-5 leading-relaxed ${erroAuth ? 'text-rose-300' : 'text-teal-200'}`}>{erroAuth || aviso}</p>}
 
           <div className="space-y-5">

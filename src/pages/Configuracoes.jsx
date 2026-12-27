@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { conexaoAtual } from '../supabase';
 import { gerarLinkConvite } from '../services/conexaoSupabase';
+import { adicionarItemCatalogo } from '../services/catalogoService';
 
 export default function Configuracoes({ setTela, salvarConfiguracoes, handleSair }) {
   const { user, perfil, setPerfil, gradText, gradBtn, definirTipoPerfil, salvandoPerfil } = useContext(AppContext);
@@ -17,6 +18,10 @@ export default function Configuracoes({ setTela, salvarConfiguracoes, handleSair
   const [erroFoto, setErroFoto] = useState('');
   const [mostrarNotificacoes, setMostrarNotificacoes] = useState(false);
   const [avisoConvite, setAvisoConvite] = useState('');
+  const [novoProduto, setNovoProduto] = useState('');
+  const [novoAcessorio, setNovoAcessorio] = useState('');
+  const [avisoProduto, setAvisoProduto] = useState('');
+  const [avisoAcessorio, setAvisoAcessorio] = useState('');
   const pedidoFoto = useRef(0);
   useEffect(() => () => { pedidoFoto.current += 1; }, [user?.id]);
 
@@ -86,25 +91,34 @@ export default function Configuracoes({ setTela, salvarConfiguracoes, handleSair
     }
   };
 
+  // O item novo aparece no topo da lista na hora; vazio ou repetido avisa.
+  // A lista só fica guardada depois de tocar em SALVAR ALTERAÇÕES.
   const addProduto = () => {
-    const input = document.getElementById('novoProdInput');
-    if (input?.value.trim()) {
-      setPerfil(prev => ({
-        ...prev,
-        listaProdutos: [...prev.listaProdutos, input.value.trim()]
-      }));
-      input.value = '';
+    const resultado = adicionarItemCatalogo(perfil.listaProdutos, novoProduto, 'produto');
+    if (resultado.erro) {
+      setAvisoProduto(resultado.erro);
+      return;
     }
+    setPerfil(prev => ({ ...prev, listaProdutos: resultado.lista }));
+    setNovoProduto('');
+    setAvisoProduto(`“${resultado.adicionado}” adicionado no topo da lista. Toque em SALVAR ALTERAÇÕES para guardar.`);
   };
 
   const addAcessorio = () => {
-    const input = document.getElementById('novoAcessInput');
-    if (input?.value.trim()) {
-      setPerfil(prev => ({
-        ...prev,
-        listaAcessorios: [...prev.listaAcessorios, input.value.trim()]
-      }));
-      input.value = '';
+    const resultado = adicionarItemCatalogo(perfil.listaAcessorios, novoAcessorio, 'acessório');
+    if (resultado.erro) {
+      setAvisoAcessorio(resultado.erro);
+      return;
+    }
+    setPerfil(prev => ({ ...prev, listaAcessorios: resultado.lista }));
+    setNovoAcessorio('');
+    setAvisoAcessorio(`“${resultado.adicionado}” adicionado no topo da lista. Toque em SALVAR ALTERAÇÕES para guardar.`);
+  };
+
+  const aoTeclarEnter = adicionar => evento => {
+    if (evento.key === 'Enter') {
+      evento.preventDefault();
+      adicionar();
     }
   };
 
@@ -162,17 +176,18 @@ export default function Configuracoes({ setTela, salvarConfiguracoes, handleSair
           </h3>
           <div className="space-y-3">
             <div className="flex gap-2">
-              <input id="novoProdInput" type="text" placeholder="Ex: Cloro 10kg" className="flex-1 bg-slate-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-3 rounded-xl text-sm outline-none focus:border-teal-400" />
-              <button onClick={addProduto} className="bg-teal-500 text-white p-3 rounded-xl">
+              <input id="novoProdInput" type="text" placeholder="Ex: Cloro 10kg" value={novoProduto} onChange={e => { setNovoProduto(e.target.value); setAvisoProduto(''); }} onKeyDown={aoTeclarEnter(addProduto)} enterKeyHint="done" className="flex-1 min-w-0 bg-slate-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-3 rounded-xl text-sm outline-none focus:border-teal-400" />
+              <button type="button" aria-label="Adicionar produto" onClick={addProduto} className="bg-teal-500 text-white p-3 rounded-xl shrink-0">
                 <Plus size={20} />
               </button>
             </div>
+            {avisoProduto && <p role="status" aria-live="polite" className="text-xs text-teal-600 dark:text-teal-400">{avisoProduto}</p>}
             <div className="flex flex-wrap gap-2 max-h-48 overflow-y-auto p-1 scrollbar-hide border-t border-zinc-50 dark:border-zinc-800 mt-2 pt-3">
               {(perfil.listaProdutos || []).map((p, i) => (
                 <div key={i} className="flex items-center gap-2 bg-slate-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 px-3 py-2 rounded-xl text-[11px] font-medium">
                   <span className="text-zinc-700 dark:text-zinc-300">{p}</span>
                   <input aria-label={`Preço de ${p}`} type="number" min="0" step="0.01" placeholder="Preço R$" value={perfil.precosProdutos?.[p] ?? ''} onChange={e => { const valor = e.target.value; setPerfil(prev => ({ ...prev, precosProdutos: { ...prev.precosProdutos, [p]: valor === '' ? null : Number(valor) } })); }} className="w-24 min-w-0 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-2 text-xs" />
-                  <button onClick={() => setPerfil(prev => ({ ...prev, listaProdutos: prev.listaProdutos.filter((_, idx) => idx !== i) }))} className="text-rose-400 hover:text-rose-600">
+                  <button type="button" aria-label={`Remover ${p}`} onClick={() => setPerfil(prev => ({ ...prev, listaProdutos: prev.listaProdutos.filter((_, idx) => idx !== i) }))} className="text-rose-400 hover:text-rose-600">
                     <Trash2 size={14} />
                   </button>
                 </div>
@@ -186,17 +201,18 @@ export default function Configuracoes({ setTela, salvarConfiguracoes, handleSair
             <Briefcase size={16} /> Meus Acessórios
           </h3>
           <div className="flex gap-2">
-            <input id="novoAcessInput" type="text" placeholder="Ex: Aspirador" className="flex-1 bg-slate-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-3 rounded-xl text-sm outline-none focus:border-teal-400" />
-            <button onClick={addAcessorio} className="bg-teal-500 text-white p-3 rounded-xl">
+            <input id="novoAcessInput" type="text" placeholder="Ex: Aspirador" value={novoAcessorio} onChange={e => { setNovoAcessorio(e.target.value); setAvisoAcessorio(''); }} onKeyDown={aoTeclarEnter(addAcessorio)} enterKeyHint="done" className="flex-1 min-w-0 bg-slate-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 p-3 rounded-xl text-sm outline-none focus:border-teal-400" />
+            <button type="button" aria-label="Adicionar acessório" onClick={addAcessorio} className="bg-teal-500 text-white p-3 rounded-xl shrink-0">
               <Plus size={20} />
             </button>
           </div>
+          {avisoAcessorio && <p role="status" aria-live="polite" className="text-xs text-teal-600 dark:text-teal-400 mt-2">{avisoAcessorio}</p>}
           <div className="flex flex-wrap gap-2 mt-3">
             {(perfil.listaAcessorios || []).map((item, i) => (
               <div key={i} className="flex items-center gap-2 bg-slate-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 px-3 py-2 rounded-xl text-[11px] font-medium">
                 <span>{item}</span>
                 <input aria-label={`Preço de ${item}`} type="number" min="0" step="0.01" placeholder="Preço R$" value={perfil.precosAcessorios?.[item] ?? ''} onChange={e => { const valor = e.target.value; setPerfil(prev => ({ ...prev, precosAcessorios: { ...prev.precosAcessorios, [item]: valor === '' ? null : Number(valor) } })); }} className="w-24 min-w-0 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-2 text-xs" />
-                <button onClick={() => setPerfil(prev => ({ ...prev, listaAcessorios: prev.listaAcessorios.filter((_, idx) => idx !== i) }))} className="text-rose-400 hover:text-rose-600">
+                <button type="button" aria-label={`Remover ${item}`} onClick={() => setPerfil(prev => ({ ...prev, listaAcessorios: prev.listaAcessorios.filter((_, idx) => idx !== i) }))} className="text-rose-400 hover:text-rose-600">
                   <Trash2 size={14} />
                 </button>
               </div>

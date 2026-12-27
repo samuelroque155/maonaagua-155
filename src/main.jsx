@@ -1,17 +1,90 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
-import App from './App.jsx'
-import { AppProvider } from './context/AppContext.jsx'
+import PortaConexao from './components/PortaConexao.jsx'
+import { lerConexaoSalva, testarConexaoSupabase } from './services/conexaoSupabase.js'
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/sw.js').catch(err => console.log('SW registration failed:', err));
+  navigator.serviceWorker
+    .register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL })
+    .catch(err => console.log('SW registration failed:', err));
 }
 
-createRoot(document.getElementById('root')).render(
-  <StrictMode>
-    <AppProvider>
-      <App />
-    </AppProvider>
-  </StrictMode>,
-)
+const raiz = createRoot(document.getElementById('root'))
+
+function mostrarCarregando(texto = 'Abrindo o Mão Na Água…') {
+  raiz.render(
+    <div className="min-h-screen bg-zinc-950 flex flex-col items-center justify-center p-6 text-white font-sans">
+      <img src={`${import.meta.env.BASE_URL}icon-512.png`} alt="" className="w-24 h-24 rounded-[1.75rem] mb-6" />
+      <p className="text-teal-200/80 font-medium">{texto}</p>
+    </div>,
+  )
+}
+
+async function abrirApp() {
+  mostrarCarregando()
+  // Import dinâmico: o App (e o cliente Supabase) só são carregados depois
+  // que existe uma conexão testada, para nunca cair numa tela em branco.
+  const [{ default: App }, { AppProvider }] = await Promise.all([
+    import('./App.jsx'),
+    import('./context/AppContext.jsx'),
+  ])
+  raiz.render(
+    <StrictMode>
+      <AppProvider>
+        <App />
+      </AppProvider>
+    </StrictMode>,
+  )
+}
+
+function mostrarPortaConexao(inicial, erroInicial = '') {
+  raiz.render(
+    <StrictMode>
+      <PortaConexao
+        inicial={inicial}
+        erroInicial={erroInicial}
+        aoConectar={async () => {
+          try {
+            await abrirApp()
+          } catch {
+            mostrarPortaConexao(inicial, 'A conexão foi salva, mas o app não conseguiu abrir agora. Toque em CONECTAR para tentar de novo.')
+            throw new Error('Falha ao abrir o app após conectar.')
+          }
+        }}
+      />
+    </StrictMode>,
+  )
+}
+
+async function iniciar() {
+  mostrarCarregando()
+
+  const temVariaveisAmbiente = Boolean(
+    import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+  )
+  if (temVariaveisAmbiente) {
+    await abrirApp()
+    return
+  }
+
+  const salva = lerConexaoSalva()
+  if (!salva) {
+    mostrarPortaConexao(null)
+    return
+  }
+
+  // Conexão salva também é testada ao abrir; se falhar, volta para o
+  // formulário já preenchido, com o erro explicado e como corrigir.
+  try {
+    mostrarCarregando('Conferindo sua conexão…')
+    await testarConexaoSupabase(salva)
+    await abrirApp()
+  } catch (erro) {
+    mostrarPortaConexao(salva, erro?.message || 'Não consegui conferir sua conexão salva. Confira os dados e toque em CONECTAR.')
+  }
+}
+
+iniciar().catch(() => {
+  mostrarPortaConexao(lerConexaoSalva(), 'Algo impediu o app de abrir. Confira a conexão abaixo e toque em CONECTAR para tentar de novo.')
+})

@@ -2,7 +2,12 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import PortaConexao from './components/PortaConexao.jsx'
-import { lerConexaoSalva, testarConexaoSupabase } from './services/conexaoSupabase.js'
+import {
+  lerConexaoSalva,
+  testarConexaoSupabase,
+  aplicarConviteDoEndereco,
+  CHAVE_CONVITE_CADASTRO,
+} from './services/conexaoSupabase.js'
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker
@@ -63,6 +68,22 @@ async function iniciar() {
   const temVariaveisAmbiente = Boolean(
     import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
   )
+
+  // Link de convite de outro piscineiro: salva a conexão pública neste
+  // navegador, apaga o convite da barra de endereço e marca para a tela de
+  // login abrir já no cadastro. Com a conexão embutida no build, o convite
+  // é só removido do endereço — o app já abre direto no login/cadastro.
+  const convite = aplicarConviteDoEndereco({
+    endereco: window.location.href,
+    temConexaoEmbutida: temVariaveisAmbiente,
+  })
+  if (convite.enderecoLimpo !== window.location.href) {
+    window.history.replaceState(null, '', convite.enderecoLimpo)
+  }
+  if (convite.cadastro) {
+    try { window.sessionStorage.setItem(CHAVE_CONVITE_CADASTRO, '1') } catch { /* sem armazenamento */ }
+  }
+
   if (temVariaveisAmbiente) {
     await abrirApp()
     return
@@ -70,7 +91,7 @@ async function iniciar() {
 
   const salva = lerConexaoSalva()
   if (!salva) {
-    mostrarPortaConexao(null)
+    mostrarPortaConexao(null, convite.erro || '')
     return
   }
 
